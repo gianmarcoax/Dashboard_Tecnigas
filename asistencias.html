@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Asistencias – Tecnigass</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','system-ui','sans-serif']}}}};</script>
+  <style>
+    :root{--cp:#0d9488;--cf:#f0fdf9;--cs:#fff;--ct:#0f172a;--cb:#ccfbf1;}
+    html.dark{--cp:#14b8a6;--cf:#0f172a;--cs:#1e293b;--ct:#f1f5f9;--cb:#134e4a;}
+    body{font-family:'Inter',system-ui,sans-serif;background:var(--cf);color:var(--ct);transition:background .3s,color .3s;}
+    .glass{background:rgba(255,255,255,.8);backdrop-filter:blur(14px);}
+    html.dark .glass{background:rgba(15,23,42,.8);}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+    .fu{animation:fadeUp .3s both;}
+    .blink{animation:blink 2s ease-in-out infinite;}
+    .tab-btn{transition:all .2s;border-bottom:2px solid transparent;padding:.5rem 1.25rem;font-weight:600;font-size:.875rem;color:#64748b;}
+    .tab-btn.active{border-bottom-color:var(--cp);color:var(--cp);}
+    .tab-btn:hover:not(.active){color:var(--ct);}
+    .emp-card{transition:transform .2s,box-shadow .2s;}
+    .emp-card:hover{transform:translateY(-2px);box-shadow:0 8px 20px -6px rgba(0,0,0,.12);}
+    /* Week table */
+    .week-cell{min-width:100px;}
+    .obs-puntual{color:#059669;font-weight:600;}
+    .obs-tardanza{color:#d97706;font-weight:600;}
+    .obs-anticipada{color:#dc2626;font-weight:600;}
+    .obs-fuera{color:#7c3aed;font-weight:600;}
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<!-- HEADER -->
+<header class="glass border-b border-[var(--cb)] px-5 py-3 flex items-center justify-between sticky top-0 z-20">
+  <div class="flex items-center gap-3">
+    <a href="/dashboard.html" class="p-2 rounded-xl hover:bg-teal-100 dark:hover:bg-teal-900/30 text-gray-500 hover:text-teal-600 transition-colors">
+      <i data-lucide="arrow-left" class="w-5 h-5"></i>
+    </a>
+    <div class="w-9 h-9 rounded-xl bg-teal-600 flex items-center justify-center shadow">
+      <i data-lucide="clock-8" class="w-5 h-5 text-white"></i>
+    </div>
+    <div>
+      <h1 class="text-base font-extrabold text-[var(--ct)] leading-tight">Asistencias</h1>
+      <p class="text-[11px] text-gray-500">Control de personal · Tecnigass &nbsp;·&nbsp; <span id="liveClock" class="font-bold text-teal-600"></span></p>
+    </div>
+  </div>
+  <div class="flex items-center gap-2">
+    <button id="btnRefresh" class="p-2 rounded-xl hover:bg-[var(--cb)] text-gray-500 transition-colors" title="Actualizar">
+      <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+    </button>
+    <button id="btnDark" class="p-2 rounded-xl hover:bg-[var(--cb)] text-gray-500 transition-colors">
+      <i data-lucide="moon" class="w-4 h-4"></i>
+    </button>
+  </div>
+</header>
+
+<!-- TABS -->
+<div class="border-b border-[var(--cb)] bg-[var(--cs)] px-5 flex gap-1 sticky top-[57px] z-10">
+  <button id="tabLive" class="tab-btn active" onclick="switchTab('live')">
+    <span class="flex items-center gap-2"><i data-lucide="radio" class="w-4 h-4"></i> En Vivo</span>
+  </button>
+  <button id="tabWeek" class="tab-btn" onclick="switchTab('week')">
+    <span class="flex items-center gap-2"><i data-lucide="calendar-days" class="w-4 h-4"></i> Esta Semana</span>
+  </button>
+</div>
+
+<!-- MAIN -->
+<main class="flex-1 px-5 py-6 max-w-7xl mx-auto w-full">
+
+  <!-- ═══ TAB: EN VIVO ═══════════════════════════════════════════ -->
+  <div id="panelLive">
+
+    <!-- KPIs -->
+    <div class="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+      <div class="fu bg-[var(--cs)] rounded-2xl border border-[var(--cb)] p-5 shadow-sm">
+        <div class="flex items-start justify-between mb-2">
+          <div class="w-10 h-10 rounded-xl bg-teal-100 dark:bg-teal-900/30 text-teal-600 flex items-center justify-center">
+            <i data-lucide="users" class="w-5 h-5"></i>
+          </div>
+          <span class="text-[10px] font-bold uppercase tracking-wide text-teal-600 bg-teal-50 dark:bg-teal-900/20 px-2 py-0.5 rounded-full">Total</span>
+        </div>
+        <p class="text-3xl font-extrabold text-teal-700 dark:text-teal-400" id="kpiTotal">—</p>
+        <p class="text-xs text-gray-500 mt-1">Empleados activos</p>
+      </div>
+      <div class="fu bg-[var(--cs)] rounded-2xl border border-[var(--cb)] p-5 shadow-sm" style="animation-delay:.07s">
+        <div class="flex items-start justify-between mb-2">
+          <div class="w-10 h-10 rounded-xl bg-green-100 dark:bg-green-900/30 text-green-600 flex items-center justify-center">
+            <i data-lucide="store" class="w-5 h-5"></i>
+          </div>
+          <span class="text-[10px] font-bold uppercase tracking-wide text-green-600 bg-green-50 dark:bg-green-900/20 px-2 py-0.5 rounded-full">En tienda</span>
+        </div>
+        <p class="text-3xl font-extrabold text-green-700 dark:text-green-400" id="kpiEnTienda">—</p>
+        <p class="text-xs text-gray-500 mt-1">Actualmente dentro</p>
+      </div>
+      <div class="fu bg-[var(--cs)] rounded-2xl border border-[var(--cb)] p-5 shadow-sm" style="animation-delay:.14s">
+        <div class="flex items-start justify-between mb-2">
+          <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-700/40 text-slate-500 flex items-center justify-center">
+            <i data-lucide="log-out" class="w-5 h-5"></i>
+          </div>
+          <span class="text-[10px] font-bold uppercase tracking-wide text-slate-500 bg-slate-100 dark:bg-slate-700/40 px-2 py-0.5 rounded-full">Fuera</span>
+        </div>
+        <p class="text-3xl font-extrabold text-slate-600 dark:text-slate-400" id="kpiFuera">—</p>
+        <p class="text-xs text-gray-500 mt-1">No están en tienda</p>
+      </div>
+    </div>
+
+    <!-- Employee cards -->
+    <div id="liveError" class="hidden text-center py-14 text-red-500 font-medium"></div>
+    <div id="liveLoading" class="text-center py-14">
+      <div class="w-10 h-10 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+      <p class="text-gray-500 text-sm">Cargando asistencias…</p>
+    </div>
+    <div id="liveGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
+  </div>
+
+  <!-- ═══ TAB: ESTA SEMANA ════════════════════════════════════════ -->
+  <div id="panelWeek" class="hidden">
+
+    <!-- Week nav -->
+    <div class="flex items-center gap-3 mb-5">
+      <button id="btnPrevWeek" class="p-2 rounded-xl hover:bg-[var(--cb)] text-gray-500 transition-colors">
+        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+      </button>
+      <span id="weekLabel" class="text-sm font-bold text-[var(--ct)]">—</span>
+      <button id="btnNextWeek" class="p-2 rounded-xl hover:bg-[var(--cb)] text-gray-500 transition-colors">
+        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+      </button>
+      <button id="btnCurrWeek" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 transition-colors ml-1">Esta semana</button>
+    </div>
+
+    <div id="weekError" class="hidden text-center py-14 text-red-500 font-medium"></div>
+    <div id="weekLoading" class="hidden text-center py-14">
+      <div class="w-10 h-10 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+      <p class="text-gray-500 text-sm">Cargando semana…</p>
+    </div>
+    <!-- Week table container -->
+    <div id="weekTableWrap" class="overflow-x-auto rounded-2xl border border-[var(--cb)] shadow-sm"></div>
+  </div>
+
+</main>
+
+<footer class="text-center py-3 text-xs text-gray-400 border-t border-[var(--cb)]">
+  Tecnigass · Asistencias · Turno inferido automáticamente del horario de piquete
+</footer>
+
+<script>
+// ── Helpers ────────────────────────────────────────────────────
+function fmtMin(m){
+  m = Math.max(0, Math.round(m));
+  const h = Math.floor(m/60), mn = m%60;
+  return h ? (mn ? `${h}h ${mn}m` : `${h}h`) : `${mn}m`;
+}
+function mondayOf(d){
+  const dt = new Date(d+'T12:00:00');
+  const diff = dt.getDay()===0 ? 6 : dt.getDay()-1;
+  dt.setDate(dt.getDate()-diff);
+  return dt.toLocaleDateString('en-CA');
+}
+function addDays(d,n){
+  const dt = new Date(d+'T12:00:00');
+  dt.setDate(dt.getDate()+n);
+  return dt.toLocaleDateString('en-CA');
+}
+function shortDate(iso){ // "28 abr"
+  return new Date(iso+'T12:00:00').toLocaleDateString('es-PE',{day:'2-digit',month:'short'});
+}
+
+// ── Tabs ───────────────────────────────────────────────────────
+let currentTab = 'live';
+function switchTab(tab){
+  currentTab = tab;
+  document.getElementById('panelLive').classList.toggle('hidden', tab!=='live');
+  document.getElementById('panelWeek').classList.toggle('hidden', tab!=='week');
+  document.getElementById('tabLive').classList.toggle('active', tab==='live');
+  document.getElementById('tabWeek').classList.toggle('active', tab==='week');
+  if(tab==='week' && !weekLoaded){ loadWeek(currentWeekStart); }
+}
+
+// ── LIVE tab ──────────────────────────────────────────────────
+function obsClass(obs){
+  if(!obs || obs==='—') return '';
+  if(obs.includes('Puntual')) return 'obs-puntual';
+  if(obs.includes('Tardanza')) return 'obs-tardanza';
+  if(obs.includes('anticipada')) return 'obs-anticipada';
+  if(obs.includes('Fuera')) return 'obs-fuera';
+  return '';
+}
+
+function buildLiveCard(e){
+  const inStore = e.status==='en_tienda';
+  const avatar  = e.photo
+    ? `<img src="data:image/png;base64,${e.photo}" class="w-14 h-14 rounded-2xl object-cover shadow-sm flex-shrink-0" alt="${e.name}"/>`
+    : `<div class="w-14 h-14 rounded-2xl bg-teal-100 dark:bg-teal-900/30 text-teal-700 font-extrabold text-xl flex items-center justify-center flex-shrink-0">${e.name[0]}</div>`;
+
+  const statusBadge = inStore
+    ? `<span class="flex items-center gap-1 text-[11px] font-bold text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded-full">
+         <span class="w-2 h-2 rounded-full bg-green-500 blink"></span>En tienda
+       </span>`
+    : `<span class="text-[11px] font-bold text-slate-500 bg-slate-100 dark:bg-slate-700/40 px-2 py-0.5 rounded-full">Fuera</span>`;
+
+  const timeBlock = inStore
+    ? `<div class="mt-3 bg-teal-50 dark:bg-teal-900/20 rounded-xl p-3">
+         <div class="flex justify-between text-xs mb-1">
+           <span class="text-gray-500">Entrada</span>
+           <span class="font-bold text-teal-700 dark:text-teal-400">${e.check_in||'—'}</span>
+         </div>
+         <div class="flex justify-between text-xs mb-2">
+           <span class="text-gray-500">Trabajando</span>
+           <span class="font-extrabold text-teal-700 dark:text-teal-400">${fmtMin(e.minutes_working)}</span>
+         </div>
+         ${e.shift_label ? `<p class="text-[10px] text-teal-600 dark:text-teal-500 font-semibold">${e.shift_label} · ${e.shift_hours}</p>` : ''}
+       </div>`
+    : (e.check_in
+        ? `<div class="mt-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl p-3 text-xs text-gray-500">
+             <div class="flex justify-between mb-1"><span>Entrada</span><span class="font-semibold">${e.check_in}</span></div>
+             <div class="flex justify-between"><span>Salida</span><span class="font-semibold">${e.check_out||'—'}</span></div>
+           </div>`
+        : `<div class="mt-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl p-3 text-xs text-slate-400 text-center italic">Sin registro hoy</div>`);
+
+  const obsHtml = e.observation
+    ? `<p class="text-[11px] mt-2 px-1 ${obsClass(e.observation)}">${e.observation}</p>`
+    : '';
+
+  return `
+  <div class="emp-card fu bg-[var(--cs)] rounded-2xl border ${inStore?'border-green-300 dark:border-green-800/50':'border-[var(--cb)]'} shadow-sm p-4">
+    <div class="flex items-start gap-3 mb-2">
+      ${avatar}
+      <div class="flex-1 min-w-0">
+        <p class="font-extrabold text-[var(--ct)] text-sm leading-tight truncate">${e.name}</p>
+        ${e.department ? `<p class="text-[11px] text-gray-400 truncate">${e.department}</p>` : ''}
+        <div class="mt-1">${statusBadge}</div>
+      </div>
+    </div>
+    ${timeBlock}
+    ${obsHtml}
+  </div>`;
+}
+
+async function loadLive(){
+  const grid = document.getElementById('liveGrid');
+  const err  = document.getElementById('liveError');
+  const load = document.getElementById('liveLoading');
+  grid.innerHTML=''; err.classList.add('hidden'); load.classList.remove('hidden');
+  try{
+    const r = await fetch('/api?action=attendance_live');
+    const d = await r.json();
+    load.classList.add('hidden');
+    if(d.error){ err.textContent='Error: '+d.error; err.classList.remove('hidden'); return; }
+    document.getElementById('kpiTotal').textContent    = d.total??0;
+    document.getElementById('kpiEnTienda').textContent = d.in_store??0;
+    document.getElementById('kpiFuera').textContent    = (d.total??0)-(d.in_store??0);
+    const emps = d.employees||[];
+    if(!emps.length){
+      grid.innerHTML=`<div class="col-span-full text-center py-12 text-gray-400">
+        <p class="font-semibold">Sin empleados registrados hoy</p>
+        <p class="text-sm mt-1">Verifica que <code>hr.attendance</code> esté activo en Odoo.</p>
+      </div>`;
+    } else {
+      grid.innerHTML = emps.map(buildLiveCard).join('');
+    }
+    lucide.createIcons();
+  }catch(e){
+    load.classList.add('hidden');
+    err.textContent='No se pudo conectar al servidor.';
+    err.classList.remove('hidden');
+  }
+}
+
+// ── WEEK tab ──────────────────────────────────────────────────
+let currentWeekStart = mondayOf(new Date().toLocaleDateString('en-CA'));
+let weekLoaded = false;
+
+function obsCell(day){
+  if(day.status==='sin_registro') return '<span class="text-slate-300 dark:text-slate-600">—</span>';
+  const cls = obsClass(day.obs);
+  const wt  = day.worked_min>0 ? `<div class="font-bold text-[var(--ct)] text-sm">${fmtMin(day.worked_min)}</div>` : '';
+  const ci  = day.check_in  ? `<div class="text-[11px] text-gray-500">↓ ${day.check_in}</div>` : '';
+  const co  = day.check_out ? `<div class="text-[11px] text-gray-500">↑ ${day.check_out}</div>` : (day.status==='abierto'?`<div class="text-[11px] text-teal-500 blink">en tienda</div>`:'');
+  const obs  = `<div class="text-[10px] mt-0.5 ${cls}">${day.obs}</div>`;
+  return `<div class="text-center py-1">${wt}${ci}${co}${obs}</div>`;
+}
+
+function buildWeekTable(data){
+  const days   = data.day_labels;
+  const dates  = data.day_dates;
+  const emps   = data.employees||[];
+  if(!emps.length) return `<div class="text-center py-12 text-gray-400 p-8"><p class="font-semibold">Sin registros esta semana</p></div>`;
+
+  const headDays = days.map((d,i)=>`
+    <th class="week-cell px-3 py-3 text-center text-xs font-bold text-[var(--ct)] bg-slate-50 dark:bg-slate-800/60 border-b border-[var(--cb)]">
+      <div>${d}</div><div class="text-[10px] font-normal text-gray-400">${shortDate(dates[i])}</div>
+    </th>`).join('');
+
+  const rows = emps.map(emp=>{
+    const avatar = emp.photo
+      ? `<img src="data:image/png;base64,${emp.photo}" class="w-8 h-8 rounded-xl object-cover flex-shrink-0" alt="${emp.name}"/>`
+      : `<div class="w-8 h-8 rounded-xl bg-teal-100 dark:bg-teal-900/30 text-teal-700 font-black text-sm flex items-center justify-center flex-shrink-0">${emp.name[0]}</div>`;
+    const dayCells = emp.days.map(d=>`<td class="week-cell px-3 py-3 border-b border-[var(--cb)] text-center align-top">${obsCell(d)}</td>`).join('');
+    const totalH = `<td class="px-3 py-3 border-b border-[var(--cb)] text-center font-extrabold text-teal-700 dark:text-teal-400 text-sm">${fmtMin(emp.total_min)}</td>`;
+    return `
+    <tr class="hover:bg-teal-50/40 dark:hover:bg-teal-900/10 transition-colors">
+      <td class="px-4 py-3 border-b border-[var(--cb)] sticky left-0 bg-[var(--cs)] z-10 min-w-[160px]">
+        <div class="flex items-center gap-2">
+          ${avatar}
+          <div>
+            <p class="text-sm font-bold text-[var(--ct)] leading-tight">${emp.name}</p>
+            ${emp.department?`<p class="text-[10px] text-gray-400">${emp.department}</p>`:''}
+          </div>
+        </div>
+      </td>
+      ${dayCells}
+      ${totalH}
+    </tr>`;
+  }).join('');
+
+  return `<table class="w-full border-collapse text-sm">
+    <thead>
+      <tr>
+        <th class="px-4 py-3 text-left text-xs font-bold text-[var(--ct)] bg-slate-50 dark:bg-slate-800/60 border-b border-[var(--cb)] sticky left-0 z-20 min-w-[160px]">Empleado</th>
+        ${headDays}
+        <th class="week-cell px-3 py-3 text-center text-xs font-bold text-teal-700 dark:text-teal-400 bg-slate-50 dark:bg-slate-800/60 border-b border-[var(--cb)]">Total válido</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+async function loadWeek(weekStart){
+  currentWeekStart = weekStart;
+  weekLoaded = true;
+  const wrap = document.getElementById('weekTableWrap');
+  const err  = document.getElementById('weekError');
+  const load = document.getElementById('weekLoading');
+  wrap.innerHTML=''; err.classList.add('hidden'); load.classList.remove('hidden');
+
+  const endDate = addDays(weekStart,6);
+  document.getElementById('weekLabel').textContent =
+    `Semana del ${shortDate(weekStart)} al ${shortDate(endDate)}`;
+
+  try{
+    const r = await fetch(`/api?action=attendance_week&week_start=${weekStart}`);
+    const d = await r.json();
+    load.classList.add('hidden');
+    if(d.error){ err.textContent='Error: '+d.error; err.classList.remove('hidden'); return; }
+    wrap.innerHTML = buildWeekTable(d);
+    lucide.createIcons();
+  }catch(e){
+    load.classList.add('hidden');
+    err.textContent='No se pudo conectar al servidor.';
+    err.classList.remove('hidden');
+  }
+}
+
+// Week navigation
+document.getElementById('btnPrevWeek').onclick = ()=>{ weekLoaded=false; loadWeek(addDays(currentWeekStart,-7)); };
+document.getElementById('btnNextWeek').onclick = ()=>{ weekLoaded=false; loadWeek(addDays(currentWeekStart,7)); };
+document.getElementById('btnCurrWeek').onclick  = ()=>{ weekLoaded=false; loadWeek(mondayOf(new Date().toLocaleDateString('en-CA'))); };
+document.getElementById('btnRefresh').onclick   = ()=>{ if(currentTab==='live') loadLive(); else { weekLoaded=false; loadWeek(currentWeekStart); } };
+
+// Init
+loadLive();
+setInterval(()=>{ if(currentTab==='live') loadLive(); }, 60000);
+
+// Live clock
+(function tick(){ document.getElementById('liveClock').textContent=new Date().toLocaleTimeString('es-PE'); setTimeout(tick,1000); })();
+
+// Dark mode
+if(localStorage.getItem('theme')==='dark') document.documentElement.classList.add('dark');
+document.getElementById('btnDark').onclick=()=>{ document.documentElement.classList.toggle('dark'); localStorage.setItem('theme',document.documentElement.classList.contains('dark')?'dark':'light'); };
+
+lucide.createIcons();
+</script>
+</body>
+</html>

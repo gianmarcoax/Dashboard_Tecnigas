@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+  <title>Stock – Tecnigass</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','system-ui','sans-serif']}}}};</script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root{--cp:#0369a1;--cf:#f0f9ff;--cs:#fff;--ct:#0f172a;--cb:#bae6fd;--radio:12px;}
+    html.dark{--cp:#38bdf8;--cf:#0f172a;--cs:#1e293b;--ct:#f1f5f9;--cb:#0c4a6e;}
+    body{font-family:'Inter',system-ui,sans-serif;background:var(--cf);color:var(--ct);transition:background .3s,color .3s;}
+    .glass{background:rgba(255,255,255,.8);backdrop-filter:blur(14px);}
+    html.dark .glass{background:rgba(15,23,42,.8);}
+    ::-webkit-scrollbar{width:5px;height:5px}
+    ::-webkit-scrollbar-thumb{background:var(--cb);border-radius:5px}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+    .fu{animation:fadeUp .25s both;}
+    .card-prod{transition:transform .18s,box-shadow .18s;cursor:default;}
+    .card-prod:hover{transform:translateY(-3px);box-shadow:0 12px 24px -6px rgba(3,105,161,.18);}
+    .btn-t{transition:all .18s cubic-bezier(.4,0,.2,1);}
+    input,select{background:var(--cs);color:var(--ct);border-color:var(--cb);}
+    input:focus,select:focus{outline:none;border-color:var(--cp);box-shadow:0 0 0 2px rgba(3,105,161,.2);}
+    html.dark input,html.dark select{background:#0f172a;border-color:var(--cb);}
+    .chip-alm{background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;}
+    .chip-tie{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;}
+    html.dark .chip-alm{background:rgba(14,116,144,.15);color:#67e8f9;border-color:#164e63;}
+    html.dark .chip-tie{background:rgba(29,78,216,.15);color:#93c5fd;border-color:#1e3a5f;}
+    .chip-zero{opacity:.45;}
+    /* Highlight match */
+    mark{background:#fef08a;border-radius:2px;padding:0 2px;}
+    html.dark mark{background:#854d0e;color:#fef08a;}
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden font-sans">
+
+<!-- HEADER -->
+<header class="glass border-b border-[var(--cb)] px-5 py-3 flex items-center justify-between shrink-0 z-20 sticky top-0">
+  <div class="flex items-center gap-3">
+    <a href="/dashboard.html" class="p-2 rounded-xl hover:bg-sky-100 dark:hover:bg-sky-900/30 text-gray-500 hover:text-sky-600 btn-t">
+      <i data-lucide="arrow-left" class="w-5 h-5"></i>
+    </a>
+    <div class="w-9 h-9 rounded-xl bg-sky-700 flex items-center justify-center shadow">
+      <i data-lucide="boxes" class="w-5 h-5 text-white"></i>
+    </div>
+    <div>
+      <h1 class="text-base font-extrabold text-[var(--ct)] leading-tight">Stock</h1>
+      <p class="text-[11px] text-gray-500">Consulta de inventario · Tecnigass</p>
+    </div>
+  </div>
+  <div class="flex items-center gap-2">
+    <span id="resultCount" class="hidden text-xs font-bold text-sky-700 dark:text-sky-400 bg-sky-100 dark:bg-sky-900/30 px-3 py-1 rounded-full"></span>
+    <button id="btnDark" class="p-2 rounded-xl hover:bg-[var(--cb)] text-gray-500 btn-t">
+      <i data-lucide="moon" class="w-4 h-4"></i>
+    </button>
+  </div>
+</header>
+
+<!-- SEARCH BAR -->
+<div class="border-b border-[var(--cb)] bg-[var(--cs)]/80 backdrop-blur-md px-4 py-3 shrink-0 z-10">
+  <div class="flex flex-wrap gap-2 max-w-5xl mx-auto">
+    <!-- Search input -->
+    <div class="relative flex-1 min-w-[180px]">
+      <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
+      <input id="searchInput" type="text" autocomplete="off" spellcheck="false"
+        placeholder="Código, nombre, palabras clave…"
+        class="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 text-sm font-medium btn-t"/>
+    </div>
+    <!-- Category filter -->
+    <div class="relative min-w-[160px] max-w-[230px]">
+      <i data-lucide="folder" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
+      <input id="categInput" list="categList" autocomplete="off"
+        placeholder="Categoría…"
+        class="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 text-sm font-medium btn-t bg-[var(--cs)]"/>
+      <datalist id="categList"></datalist>
+    </div>
+    <!-- Buttons -->
+    <button id="btnSearch" class="flex items-center gap-2 bg-sky-700 hover:bg-sky-800 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow btn-t">
+      <i data-lucide="search" class="w-4 h-4"></i> Buscar
+    </button>
+    <button id="btnClear" class="p-2.5 rounded-xl border border-[var(--cb)] bg-[var(--cs)] text-gray-500 hover:text-red-500 hover:border-red-300 btn-t" title="Limpiar">
+      <i data-lucide="x" class="w-4 h-4"></i>
+    </button>
+  </div>
+  <!-- Search tips -->
+  <p id="searchTips" class="text-[11px] text-gray-400 text-center mt-1.5 max-w-5xl mx-auto">
+    💡 Busca por código exacto, palabras del nombre, o términos aproximados — el sistema encuentra similares automáticamente
+  </p>
+</div>
+
+<!-- MAIN RESULTS -->
+<main class="flex-1 overflow-y-auto px-4 py-5" id="resultsArea">
+  <!-- Empty state -->
+  <div id="emptyState" class="flex flex-col items-center justify-center h-full text-gray-400 fu">
+    <div class="w-20 h-20 rounded-2xl bg-sky-100 dark:bg-sky-900/20 flex items-center justify-center mb-4">
+      <i data-lucide="package-search" class="w-10 h-10 text-sky-400"></i>
+    </div>
+    <p class="font-bold text-lg text-[var(--ct)] opacity-70">Busca un producto</p>
+    <p class="text-sm mt-1 max-w-xs text-center">Ingresa el código, parte del nombre o palabras clave para encontrar rápido</p>
+  </div>
+  <!-- Loading -->
+  <div id="loadingState" class="hidden flex-col items-center justify-center h-full text-gray-400">
+    <div class="w-10 h-10 border-4 border-sky-500 border-t-transparent rounded-full animate-spin mb-3"></div>
+    <p class="font-medium text-sm">Buscando en Odoo…</p>
+  </div>
+  <!-- No results -->
+  <div id="noResults" class="hidden flex-col items-center justify-center h-full text-gray-400 fu">
+    <div class="w-20 h-20 rounded-2xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
+      <i data-lucide="search-x" class="w-10 h-10 text-red-300"></i>
+    </div>
+    <p class="font-bold text-[var(--ct)] opacity-70">Sin resultados</p>
+    <p class="text-sm mt-1">Prueba con otras palabras o revisa la ortografía</p>
+  </div>
+  <!-- Error -->
+  <div id="errorState" class="hidden flex-col items-center justify-center h-full text-red-500 fu">
+    <i data-lucide="wifi-off" class="w-12 h-12 mb-3 opacity-60"></i>
+    <p class="font-bold">Error de conexión</p>
+    <p class="text-sm text-gray-500 mt-1" id="errorMsg"></p>
+  </div>
+  <!-- Grid -->
+  <div id="productGrid" class="hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 max-w-7xl mx-auto"></div>
+</main>
+
+<script>
+const API = '/api';
+let _catMap = {};
+let _lastQuery = '';
+
+// ── Escape HTML ────────────────────────────────────────────────
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ── Highlight matched text ─────────────────────────────────────
+function highlight(text, query) {
+  if (!query || !text) return esc(text||'');
+  const tokens = query.trim().split(/\s+/).filter(t=>t.length>1);
+  let result = esc(text);
+  tokens.forEach(t => {
+    const re = new RegExp(esc(t).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'gi');
+    result = result.replace(re, m => `<mark>${m}</mark>`);
+  });
+  return result;
+}
+
+// ── States ─────────────────────────────────────────────────────
+function showState(id) {
+  ['emptyState','loadingState','noResults','errorState','productGrid'].forEach(s => {
+    const el = document.getElementById(s);
+    el.classList.add('hidden');
+    el.classList.remove('flex');
+  });
+  const target = document.getElementById(id);
+  target.classList.remove('hidden');
+  if (id !== 'productGrid') target.classList.add('flex');
+  document.getElementById('resultCount').classList.toggle('hidden', id !== 'productGrid');
+}
+
+// ── Categories ─────────────────────────────────────────────────
+async function loadCategories() {
+  try {
+    const r = await fetch(`${API}?action=categories`);
+    const d = await r.json();
+    const dl = document.getElementById('categList');
+    dl.innerHTML = '';
+    (d.categories||[]).forEach(c => {
+      _catMap[c.complete_name] = c.id;
+      const opt = document.createElement('option');
+      opt.value = c.complete_name;
+      dl.appendChild(opt);
+    });
+  } catch(e){}
+}
+
+// ── Build product card ─────────────────────────────────────────
+function buildCard(p, stockAlm, stockTie, query) {
+  const code = p.default_code || '';
+  const alm  = stockAlm[String(p.id)];
+  const tie  = stockTie[String(p.id)];
+  const almQty = alm !== undefined ? Math.round(alm) : null;
+  const tieQty = tie !== undefined ? Math.round(tie) : null;
+  const total  = (almQty||0) + (tieQty||0);
+
+  const img = p.image_128
+    ? `<img src="data:image/png;base64,${p.image_128}" class="w-full h-full object-contain mix-blend-multiply dark:mix-blend-normal"/>`
+    : `<div class="w-full h-full flex items-center justify-center"><i data-lucide="image" class="w-10 h-10 text-gray-200"></i></div>`;
+
+  // Stock color total
+  let totalCls = 'text-emerald-600 dark:text-emerald-400';
+  let totalBg  = 'bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800';
+  if (total === 0)        { totalCls='text-red-500 dark:text-red-400'; totalBg='bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800'; }
+  else if (total <= 3)    { totalCls='text-amber-600 dark:text-amber-400'; totalBg='bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800'; }
+
+  const almHtml = almQty !== null
+    ? `<span class="chip-alm ${almQty===0?'chip-zero':''} flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-lg">
+         <i data-lucide="warehouse" class="w-3 h-3"></i>${almQty}
+       </span>`
+    : '';
+  const tieHtml = tieQty !== null
+    ? `<span class="chip-tie ${tieQty===0?'chip-zero':''} flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-lg">
+         <i data-lucide="store" class="w-3 h-3"></i>${tieQty}
+       </span>`
+    : '';
+
+  const categ = p.categ_id ? p.categ_id[1] : '';
+
+  return `
+  <div class="card-prod fu bg-[var(--cs)] rounded-xl border border-[var(--cb)] shadow-sm overflow-hidden flex flex-col">
+    <!-- Image -->
+    <div class="h-32 bg-white dark:bg-slate-800 p-2 flex items-center justify-center relative overflow-hidden">
+      ${img}
+    </div>
+    <!-- Info -->
+    <div class="p-3 flex flex-col flex-1">
+      <p class="text-[10px] font-extrabold text-sky-700 dark:text-sky-400 tracking-widest uppercase mb-0.5">${highlight(code, query)||'—'}</p>
+      <p class="text-xs font-bold text-[var(--ct)] leading-snug flex-1">${highlight(p.name, query)}</p>
+      ${categ?`<p class="text-[10px] text-gray-400 mt-1 truncate">${esc(categ)}</p>`:''}
+      <!-- Stock chips -->
+      <div class="flex flex-wrap gap-1 mt-2">
+        ${almHtml}${tieHtml}
+        ${(almQty===null&&tieQty===null)?'<span class="text-[10px] text-gray-400 italic">Stock no disponible</span>':''}
+      </div>
+    </div>
+    <!-- Footer: total + price -->
+    <div class="px-3 pb-3 pt-1 flex items-center justify-between">
+      <div class="flex items-center gap-1 ${totalBg} ${totalCls} px-2 py-0.5 rounded-lg text-[11px] font-extrabold">
+        <i data-lucide="package-check" class="w-3 h-3"></i>${total} total
+      </div>
+      <span class="text-xs font-bold text-[var(--ct)]">S/ ${parseFloat(p.list_price||0).toFixed(2)}</span>
+    </div>
+  </div>`;
+}
+
+// ── Search ─────────────────────────────────────────────────────
+async function doSearch() {
+  const q = document.getElementById('searchInput').value.trim();
+  const catName = document.getElementById('categInput').value.trim();
+  const catId = _catMap[catName] || '';
+
+  if (!q && !catName) { showState('emptyState'); return; }
+
+  _lastQuery = q;
+  showState('loadingState');
+  document.getElementById('searchTips').textContent = 'Buscando con coincidencia exacta, prefijos y similitud de términos…';
+
+  try {
+    const url = `${API}?action=stock_search&q=${encodeURIComponent(q)}&categ=${catId}&limit=48`;
+    const r = await fetch(url);
+    const d = await r.json();
+
+    if (d.error) {
+      document.getElementById('errorMsg').textContent = d.error;
+      showState('errorState');
+      return;
+    }
+
+    const prods = d.products || [];
+    if (!prods.length) { showState('noResults'); return; }
+
+    const grid = document.getElementById('productGrid');
+    grid.innerHTML = prods.map(p => buildCard(p, d.stock_alm||{}, d.stock_tie||{}, q)).join('');
+    showState('productGrid');
+    lucide.createIcons({ nodes: grid.querySelectorAll('[data-lucide]') });
+
+    const rc = document.getElementById('resultCount');
+    rc.textContent = `${prods.length} resultado${prods.length!==1?'s':''}`;
+    document.getElementById('searchTips').textContent = '💡 Resultados ordenados por relevancia: código exacto → prefijo → tokens → similitud';
+  } catch(e) {
+    document.getElementById('errorMsg').textContent = `No se pudo conectar al servidor: ${e.message}`;
+    showState('errorState');
+  }
+}
+
+// ── Events ─────────────────────────────────────────────────────
+document.getElementById('btnSearch').onclick = doSearch;
+document.getElementById('searchInput').addEventListener('keydown', e => { if(e.key==='Enter') doSearch(); });
+document.getElementById('categInput').addEventListener('change', () => { if(_lastQuery||document.getElementById('categInput').value) doSearch(); });
+
+document.getElementById('btnClear').onclick = () => {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('categInput').value = '';
+  _lastQuery = '';
+  showState('emptyState');
+  document.getElementById('searchTips').textContent = '💡 Busca por código exacto, palabras del nombre, o términos aproximados — el sistema encuentra similares automáticamente';
+  document.getElementById('searchInput').focus();
+};
+
+// Debounce auto-search on typing (500ms)
+let _debounce;
+document.getElementById('searchInput').addEventListener('input', () => {
+  clearTimeout(_debounce);
+  const v = document.getElementById('searchInput').value.trim();
+  if (v.length >= 2) {
+    _debounce = setTimeout(doSearch, 500);
+  } else if (!v) {
+    showState('emptyState');
+  }
+});
+
+// Dark mode
+if (localStorage.getItem('theme')==='dark') document.documentElement.classList.add('dark');
+document.getElementById('btnDark').onclick = () => {
+  document.documentElement.classList.toggle('dark');
+  localStorage.setItem('theme', document.documentElement.classList.contains('dark')?'dark':'light');
+};
+
+// Init
+loadCategories();
+lucide.createIcons();
+document.getElementById('searchInput').focus();
+</script>
+</body>
+</html>

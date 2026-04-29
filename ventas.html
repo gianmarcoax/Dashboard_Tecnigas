@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Tecnigass – Ranking de Ventas</title>
+  <meta name="description" content="Ranking de cajeros por período con detalle de ventas en tiempo real desde Odoo."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['Inter','system-ui','sans-serif'] } } }
+    };
+  </script>
+  <style>
+    :root {
+      --color-primario: #2563eb;
+      --color-fondo:    #f0f4f8;
+      --color-superficie: #ffffff;
+      --color-texto:    #0f172a;
+      --color-borde:    #e2e8f0;
+    }
+    html.dark {
+      --color-primario: #3b82f6;
+      --color-fondo:    #0f172a;
+      --color-superficie: #1e293b;
+      --color-texto:    #f1f5f9;
+      --color-borde:    #334155;
+    }
+    body { font-family:'Inter',system-ui,sans-serif; background:var(--color-fondo); color:var(--color-texto); transition:background .3s,color .3s; }
+
+    .glass { background:rgba(255,255,255,.75); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+    html.dark .glass { background:rgba(30,41,59,.75); }
+
+    @keyframes fadeInUp    { from{opacity:0;transform:translateY(18px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes scaleIn     { from{opacity:0;transform:scale(.9)}        to{opacity:1;transform:scale(1)} }
+    @keyframes slideInRight{ from{opacity:0;transform:translateX(60px)} to{opacity:1;transform:translateX(0)} }
+
+    .fade-up  { animation: fadeInUp     .45s cubic-bezier(.4,0,.2,1) both; }
+    .scale-in { animation: scaleIn      .4s  cubic-bezier(.4,0,.2,1) both; }
+    .slide-r  { animation: slideInRight .35s cubic-bezier(.4,0,.2,1) both; }
+
+    .kpi-card:nth-child(1){animation-delay:.04s}
+    .kpi-card:nth-child(2){animation-delay:.10s}
+    .kpi-card:nth-child(3){animation-delay:.16s}
+    .kpi-card:nth-child(4){animation-delay:.22s}
+
+    /* Filter pill */
+    .pill { transition:all .2s; cursor:pointer; border-radius:9999px; padding:.35rem .9rem; font-size:.8rem; font-weight:600; border:1.5px solid var(--color-borde); color:#64748b; }
+    .pill:hover { border-color:#3b82f6; color:#3b82f6; }
+    .pill.active { background:#2563eb; border-color:#2563eb; color:#fff; }
+    html.dark .pill { color:#94a3b8; }
+    html.dark .pill.active { background:#3b82f6; border-color:#3b82f6; color:#fff; }
+
+    /* Progress bar */
+    .progress-bar  { height:6px; border-radius:9999px; background:#e2e8f0; overflow:hidden; }
+    html.dark .progress-bar { background:#334155; }
+    .progress-fill { height:100%; border-radius:9999px; transition:width 1s cubic-bezier(.4,0,.2,1); }
+
+    /* Avatar – foto o silueta */
+    .avatar-wrap {
+      border-radius:50%; overflow:hidden; border:3px solid rgba(255,255,255,.6);
+      box-shadow:0 4px 14px rgba(0,0,0,.2); flex-shrink:0;
+      background:#e2e8f0; display:flex; align-items:center; justify-content:center;
+    }
+    html.dark .avatar-wrap { background:#334155; border-color:rgba(255,255,255,.15); }
+    .avatar-wrap img { width:100%; height:100%; object-fit:cover; display:block; }
+    .avatar-wrap .silhouette { width:65%; height:65%; opacity:.55; }
+
+    /* Podium */
+    .podium-col { display:flex; flex-direction:column; align-items:center; }
+    .podium-block { width:100%; border-radius:12px 12px 0 0; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:1.5rem; }
+    .podium-block.gold   { background:linear-gradient(135deg,#f59e0b,#d97706); }
+    .podium-block.silver { background:linear-gradient(135deg,#94a3b8,#64748b); }
+    .podium-block.bronze { background:linear-gradient(135deg,#cd7c4f,#92400e); }
+
+    /* Seller row */
+    .cajero-row { transition:all .18s; cursor:pointer; }
+    .cajero-row:hover { background:rgba(37,99,235,.06); }
+    html.dark .cajero-row:hover { background:rgba(59,130,246,.1); }
+
+    /* Side panel */
+    #sidePanel {
+      position:fixed; top:0; right:0; bottom:0; width:420px; max-width:100vw;
+      background:var(--color-superficie);
+      border-left:1px solid var(--color-borde);
+      transform:translateX(110%);
+      transition:transform .35s cubic-bezier(.4,0,.2,1);
+      z-index:50; display:flex; flex-direction:column;
+      box-shadow:-8px 0 40px rgba(0,0,0,.12);
+    }
+    #sidePanel.open { transform:translateX(0); }
+    #overlay {
+      position:fixed; inset:0; background:rgba(0,0,0,.35);
+      opacity:0; pointer-events:none; transition:opacity .3s; z-index:49;
+    }
+    #overlay.open { opacity:1; pointer-events:all; }
+
+    /* Medal */
+    .medal { width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:.75rem; font-weight:900; }
+    .medal-1 { background:linear-gradient(135deg,#fbbf24,#d97706); color:#fff; }
+    .medal-2 { background:linear-gradient(135deg,#94a3b8,#64748b); color:#fff; }
+    .medal-3 { background:linear-gradient(135deg,#cd7c4f,#92400e); color:#fff; }
+    .medal-n { background:#e2e8f0; color:#64748b; }
+    html.dark .medal-n { background:#334155; color:#94a3b8; }
+
+    /* Loading spinner */
+    .spinner { border-radius:50%; animation:spin .8s linear infinite; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    .thin-scroll::-webkit-scrollbar { width:5px; }
+    .thin-scroll::-webkit-scrollbar-track { background:transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb { background:#cbd5e1; border-radius:9999px; }
+    html.dark .thin-scroll::-webkit-scrollbar-thumb { background:#475569; }
+
+    @media print {
+      body { background: white !important; color: black !important; }
+      header, main, footer, #overlay, #exportModal, #sidePanel { display: none !important; }
+      #printArea { display: block !important; position: static !important; width: 100%; margin: 0; padding: 0; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<!-- HEADER -->
+<header class="glass border-b border-[var(--color-borde)] px-5 py-3.5 flex items-center justify-between sticky top-0 z-10">
+  <div class="flex items-center gap-3">
+    <a href="/dashboard.html" class="w-8 h-8 rounded-lg text-gray-500 hover:bg-[var(--color-borde)] flex items-center justify-center btn-trans" title="Volver al Dashboard">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="arrow-left" aria-hidden="true" class="lucide lucide-arrow-left w-4 h-4"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>
+    </a>
+    <a href="/dashboard.html" class="w-9 h-9 rounded-xl bg-amber-500 flex items-center justify-center shadow-lg hover:bg-amber-600 transition-colors">
+      <i data-lucide="trending-up" class="w-4 h-4 text-white"></i>
+    </a>
+    <div>
+      <h1 class="text-base font-extrabold text-[var(--color-texto)] tracking-tight leading-tight">Ranking de Ventas</h1>
+      <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400">Tecnigass · POS Odoo</p>
+    </div>
+  </div>
+  <div class="flex items-center gap-2">
+    <a href="/dashboard.html" class="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-[var(--color-texto)] transition-colors px-3 py-1.5 rounded-lg hover:bg-[var(--color-borde)]">
+      <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Panel
+    </a>
+    <button id="btnDark" class="p-2 rounded-xl text-gray-500 hover:bg-[var(--color-borde)] hover:text-[var(--color-texto)] transition-colors">
+      <i data-lucide="moon" class="w-4 h-4"></i>
+    </button>
+  </div>
+</header>
+
+<!-- MAIN -->
+<main class="flex-1 px-4 sm:px-6 py-6 max-w-7xl mx-auto w-full">
+
+  <!-- FILTROS -->
+  <div class="flex flex-col sm:flex-row sm:items-center gap-3 mb-6 fade-up">
+    <div class="flex flex-wrap gap-2" id="periodPills">
+      <button class="pill active" data-period="today">Hoy</button>
+      <button class="pill" data-period="week">Esta semana</button>
+      <button class="pill" data-period="month">Este mes</button>
+      <button class="pill" data-period="year">Este año</button>
+      <button class="pill" data-period="custom">Personalizado</button>
+    </div>
+    <div id="customRange" class="hidden flex items-center gap-2">
+      <input type="date" id="dateFrom" class="text-xs px-3 py-1.5 rounded-lg border border-[var(--color-borde)] bg-[var(--color-superficie)] text-[var(--color-texto)] focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+      <span class="text-gray-400 text-xs">→</span>
+      <input type="date" id="dateTo" class="text-xs px-3 py-1.5 rounded-lg border border-[var(--color-borde)] bg-[var(--color-superficie)] text-[var(--color-texto)] focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+      <button id="btnApply" class="text-xs font-bold px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors">Aplicar</button>
+    </div>
+    <div class="sm:ml-auto flex items-center gap-2">
+      <span id="periodLabel" class="text-xs font-semibold text-gray-500 dark:text-gray-400 mr-2"></span>
+      <button onclick="exportRankingPNG()" id="btnExportPNG" class="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-violet-50 text-violet-600 border border-violet-200 hover:bg-violet-600 hover:text-white transition-all dark:bg-violet-900/30 dark:border-violet-800/50 dark:text-violet-400">
+        <i data-lucide="image" class="w-3.5 h-3.5"></i> Ranking PNG
+      </button>
+      <button onclick="openExportModal()" class="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-red-50 text-red-600 border border-red-200 hover:bg-red-600 hover:text-white transition-all dark:bg-red-900/30 dark:border-red-800/50 dark:text-red-400 dark:hover:bg-red-600 dark:hover:text-white">
+        <i data-lucide="printer" class="w-3.5 h-3.5"></i> Exportar PDF
+      </button>
+      <button id="btnRefresh" class="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-[var(--color-superficie)] border border-[var(--color-borde)] hover:border-blue-500 hover:text-blue-600 transition-all">
+        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Actualizar
+      </button>
+    </div>
+  </div>
+
+  <!-- KPIs: una fila con Total + medios de pago -->
+  <!-- Órdenes y Promedio comentados por solicitud del usuario -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+    <!-- Total General -->
+    <div class="kpi-card fade-up bg-[var(--color-superficie)] rounded-2xl border border-amber-200 dark:border-amber-800/40 p-5 shadow-sm">
+      <div class="flex items-start justify-between mb-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+          <i data-lucide="dollar-sign" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-amber-500 bg-amber-50 dark:bg-amber-900/20 px-2 py-0.5 rounded-full">Total</span>
+      </div>
+      <p class="text-2xl font-extrabold text-[var(--color-texto)] leading-tight" id="kpiTotal">—</p>
+      <p class="text-xs text-gray-500 dark:text-gray-400 font-medium mt-1">Ventas del período</p>
+    </div>
+    <!-- Efectivo -->
+    <div class="kpi-card fade-up bg-[var(--color-superficie)] rounded-2xl border border-green-200 dark:border-green-800/40 p-5 shadow-sm" style="animation-delay:.08s">
+      <div class="flex items-start justify-between mb-3">
+        <div class="w-10 h-10 rounded-xl bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 flex items-center justify-center">
+          <i data-lucide="banknote" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-green-600 bg-green-50 dark:bg-green-900/20 dark:text-green-400 px-2 py-0.5 rounded-full">Efectivo</span>
+      </div>
+      <p class="text-2xl font-extrabold text-green-700 dark:text-green-400 leading-tight" id="kpiEfectivo">—</p>
+      <p class="text-xs text-gray-500 dark:text-gray-400 font-medium mt-1">Pagos en efectivo</p>
+    </div>
+    <!-- Yape/Plin -->
+    <div class="kpi-card fade-up bg-[var(--color-superficie)] rounded-2xl border border-purple-200 dark:border-purple-800/40 p-5 shadow-sm" style="animation-delay:.16s">
+      <div class="flex items-start justify-between mb-3">
+        <div class="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+          <i data-lucide="smartphone" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-purple-600 bg-purple-50 dark:bg-purple-900/20 dark:text-purple-400 px-2 py-0.5 rounded-full">Yape / Plin</span>
+      </div>
+      <p class="text-2xl font-extrabold text-purple-700 dark:text-purple-400 leading-tight" id="kpiYape">—</p>
+      <p class="text-xs text-gray-500 dark:text-gray-400 font-medium mt-1">Pagos digitales</p>
+    </div>
+    <!-- Tarjeta -->
+    <div class="kpi-card fade-up bg-[var(--color-superficie)] rounded-2xl border border-blue-200 dark:border-blue-800/40 p-5 shadow-sm" style="animation-delay:.24s">
+      <div class="flex items-start justify-between mb-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+          <i data-lucide="credit-card" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-blue-600 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-400 px-2 py-0.5 rounded-full">Tarjeta</span>
+      </div>
+      <p class="text-2xl font-extrabold text-blue-700 dark:text-blue-400 leading-tight" id="kpiTarjeta">—</p>
+      <p class="text-xs text-gray-500 dark:text-gray-400 font-medium mt-1">Visa / Mastercard</p>
+    </div>
+  </div>
+
+  <!-- ESTADO DE CARGA -->
+  <div id="loadingState" class="flex flex-col items-center justify-center py-20">
+    <div class="spinner w-10 h-10 border-4 border-[var(--color-borde)] border-t-blue-500 mb-4"></div>
+    <p class="text-sm font-semibold text-gray-500 dark:text-gray-400">Consultando Odoo…</p>
+  </div>
+
+  <!-- ERROR -->
+  <div id="errorState" class="hidden flex flex-col items-center justify-center py-20">
+    <div class="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-900/30 text-red-500 flex items-center justify-center mb-4">
+      <i data-lucide="alert-circle" class="w-7 h-7"></i>
+    </div>
+    <p class="text-base font-bold text-red-600 dark:text-red-400 mb-1">Error al cargar datos</p>
+    <p class="text-sm text-gray-500 dark:text-gray-400" id="errorMsg"></p>
+  </div>
+
+  <!-- CONTENIDO -->
+  <div id="mainContent" class="hidden">
+
+    <!-- PODIO TOP 3 -->
+    <div class="mb-8">
+      <h2 class="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-5 flex items-center gap-2">
+        <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i> Top Cajeros
+      </h2>
+      <div class="flex items-end justify-center gap-4 sm:gap-8 px-4" id="podiumContainer" style="min-height:230px;"></div>
+    </div>
+
+    <!-- TABLA RANKING -->
+    <div class="bg-[var(--color-superficie)] rounded-2xl border border-[var(--color-borde)] shadow-sm overflow-hidden fade-up">
+      <div class="px-6 py-4 border-b border-[var(--color-borde)] flex items-center justify-between">
+        <h2 class="text-sm font-extrabold text-[var(--color-texto)] flex items-center gap-2">
+          <i data-lucide="bar-chart-2" class="w-4 h-4 text-blue-600"></i>
+          Ranking Completo
+        </h2>
+        <p class="text-xs text-gray-500 dark:text-gray-400 font-medium hidden sm:block">Clic en un cajero para ver sus órdenes</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 border-b border-[var(--color-borde)]">
+              <th class="px-5 py-3 text-left w-12">#</th>
+              <th class="px-5 py-3 text-left">Cajero</th>
+              <th class="px-5 py-3 text-right">Órdenes</th>
+              <th class="px-5 py-3 text-right">Total</th>
+              <th class="px-5 py-3 text-right hidden md:table-cell">Promedio</th>
+              <th class="px-5 py-3 text-left min-w-[140px] hidden sm:table-cell">Participación</th>
+            </tr>
+          </thead>
+          <tbody id="rankingTableBody"></tbody>
+        </table>
+      </div>
+      <div id="emptyRanking" class="hidden py-16 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-gray-100 dark:bg-gray-800 text-gray-400 flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="inbox" class="w-6 h-6"></i>
+        </div>
+        <p class="text-sm font-semibold text-gray-500 dark:text-gray-400">Sin ventas en este período</p>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<!-- FOOTER -->
+<footer class="text-center py-4 text-xs text-gray-400 font-medium border-t border-[var(--color-borde)]">
+  Tecnigass &nbsp;·&nbsp; Ventas POS Odoo &nbsp;·&nbsp; <span id="currentTime"></span>
+</footer>
+
+<!-- OVERLAY Y MODALES -->
+<div id="overlay"></div>
+
+<!-- EXPORT MODAL -->
+<div id="exportModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center">
+  <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeExportModal()"></div>
+  <div class="bg-[var(--color-superficie)] border border-[var(--color-borde)] rounded-2xl w-full max-w-sm p-6 shadow-2xl relative z-10 scale-in mx-4">
+    <div class="flex items-center justify-between mb-5">
+      <h3 class="text-[15px] font-extrabold flex items-center gap-2"><i data-lucide="file-text" class="w-5 h-5 text-red-500"></i> Reporte PDF</h3>
+      <button onclick="closeExportModal()" class="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Cajero a evaluar</label>
+        <select id="exportSellerSelect" class="w-full text-sm px-3 py-2.5 rounded-xl border border-[var(--color-borde)] bg-[var(--color-fondo)] focus:outline-none focus:ring-2 focus:ring-blue-500 text-[var(--color-texto)] font-semibold">
+          <option value="all">Todo el equipo (Consolidado)</option>
+        </select>
+      </div>
+      <div>
+        <p class="text-[11px] text-gray-500 font-medium mb-1 border-t border-[var(--color-borde)] pt-3">
+          El reporte mostrará el desglose de productos vendidos del período: <br><strong id="exportPeriodLabel" class="text-gray-700 dark:text-gray-300"></strong>.
+        </p>
+      </div>
+    </div>
+    <div class="mt-6 flex items-center gap-3">
+      <button onclick="closeExportModal()" class="flex-1 px-4 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 text-sm font-bold rounded-xl transition-colors">Cancelar</button>
+      <button id="btnGeneratePDF" class="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-xl transition-colors shadow-lg shadow-red-500/30 flex items-center justify-center gap-2">
+        <i data-lucide="printer" class="w-4 h-4"></i> Imprimir
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- PRINT AREA -->
+<div id="printArea" class="hidden font-sans bg-white p-8"></div>
+
+<!-- SIDE PANEL -->
+<div id="sidePanel">
+  <div class="px-5 py-4 border-b border-[var(--color-borde)] flex items-center justify-between flex-shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="avatar-wrap" id="panelAvatarWrap" style="width:44px;height:44px;"></div>
+      <div>
+        <p id="panelName" class="text-sm font-extrabold text-[var(--color-texto)]"></p>
+        <p id="panelSub" class="text-xs text-gray-500 dark:text-gray-400 font-medium"></p>
+      </div>
+    </div>
+    <button id="btnClosePanel" class="p-1.5 rounded-lg hover:bg-[var(--color-borde)] text-gray-500 transition-colors">
+      <i data-lucide="x" class="w-4 h-4"></i>
+    </button>
+  </div>
+  <div class="grid grid-cols-3 gap-3 p-4 border-b border-[var(--color-borde)] flex-shrink-0">
+    <div class="text-center">
+      <p class="text-lg font-extrabold text-[var(--color-texto)]" id="panelKpiTotal">—</p>
+      <p class="text-[10px] text-gray-500 font-medium">Total</p>
+    </div>
+    <div class="text-center border-x border-[var(--color-borde)]">
+      <p class="text-lg font-extrabold text-[var(--color-texto)]" id="panelKpiOrders">—</p>
+      <p class="text-[10px] text-gray-500 font-medium">Órdenes</p>
+    </div>
+    <div class="text-center">
+      <p class="text-lg font-extrabold text-[var(--color-texto)]" id="panelKpiAvg">—</p>
+      <p class="text-[10px] text-gray-500 font-medium">Promedio</p>
+    </div>
+  </div>
+  <div id="panelLoading" class="flex flex-col items-center justify-center py-12 flex-shrink-0">
+    <div class="spinner w-7 h-7 border-[3px] border-[var(--color-borde)] border-t-blue-500"></div>
+    <p class="text-xs text-gray-500 mt-3 font-medium">Cargando órdenes…</p>
+  </div>
+  <div id="panelOrders" class="flex-1 overflow-y-auto thin-scroll hidden px-4 py-3 space-y-2"></div>
+  <div id="panelEmpty" class="hidden flex-1 flex flex-col items-center justify-center py-12">
+    <i data-lucide="inbox" class="w-8 h-8 text-gray-400 mb-2"></i>
+    <p class="text-sm text-gray-500 font-medium">Sin órdenes en este período</p>
+  </div>
+</div>
+
+<script>
+// ── Silhouette SVG (fallback cuando no hay foto) ───────────────
+const SILHOUETTE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+  <circle cx="40" cy="28" r="16" fill="#94a3b8"/>
+  <ellipse cx="40" cy="72" rx="28" ry="22" fill="#94a3b8"/>
+</svg>`;
+
+// ── Helpers ────────────────────────────────────────────────────
+const fmt  = v => 'S/ ' + Number(v).toLocaleString('es-PE', {minimumFractionDigits:2, maximumFractionDigits:2});
+const fmtN = v => Number(v).toLocaleString('es-PE');
+
+function fmtDate(str) {
+  if (!str) return '—';
+  const d = new Date(str.replace(' ','T') + 'Z');
+  return d.toLocaleDateString('es-PE', {day:'2-digit', month:'short', year:'numeric'}) + ' ' +
+         d.toLocaleTimeString('es-PE', {hour:'2-digit', minute:'2-digit'});
+}
+
+const COLORS = ['#2563eb','#7c3aed','#db2777','#16a34a','#d97706','#0891b2','#9333ea','#dc2626'];
+function avatarColor(idx) { return COLORS[(idx || 0) % COLORS.length]; }
+function initials(name) {
+  if (!name) return '?';
+  const parts = name.trim().split(' ').filter(Boolean);
+  return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : parts[0].slice(0,2).toUpperCase();
+}
+
+/**
+ * Crea el HTML del avatar: foto real o silueta SVG.
+ * @param {string|null} photo  - base64 de la foto (o null/false)
+ * @param {string}       name  - para color de fondo si no hay foto
+ * @param {number}       idx   - índice para color
+ * @param {string}       size  - CSS size string, ej "52px"
+ */
+function buildAvatarHTML(photo, name, idx, size) {
+  if (photo) {
+    return `<img src="data:image/png;base64,${photo}" alt="${name}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;"/>`;
+  }
+  // Silueta con color de fondo según cajero
+  const bg = avatarColor(idx);
+  return `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:${bg};">
+    ${SILHOUETTE_SVG.replace('fill="#94a3b8"', 'fill="rgba(255,255,255,0.7)"')}
+  </div>`;
+}
+
+function setAvatarWrap(el, photo, name, idx, size) {
+  el.style.width  = size;
+  el.style.height = size;
+  el.innerHTML    = buildAvatarHTML(photo, name, idx, size);
+}
+
+// ── Date helpers ───────────────────────────────────────────────
+function toYMD(d) { return d.toISOString().slice(0,10); }
+function getRangeFor(period) {
+  const now = new Date();
+  switch (period) {
+    case 'today': {
+      const t = toYMD(now);
+      return { from:t, to:t, label:'Hoy · '+now.toLocaleDateString('es-PE') };
+    }
+    case 'week': {
+      const mon = new Date(now); mon.setDate(now.getDate()-((now.getDay()+6)%7));
+      const sun = new Date(mon); sun.setDate(mon.getDate()+6);
+      return { from:toYMD(mon), to:toYMD(sun), label:'Esta semana' };
+    }
+    case 'month': {
+      const f = new Date(now.getFullYear(), now.getMonth(), 1);
+      const l = new Date(now.getFullYear(), now.getMonth()+1, 0);
+      return { from:toYMD(f), to:toYMD(l), label:now.toLocaleDateString('es-PE',{month:'long',year:'numeric'}) };
+    }
+    case 'year':
+      return { from:`${now.getFullYear()}-01-01`, to:`${now.getFullYear()}-12-31`, label:'Año '+now.getFullYear() };
+    default: return null;
+  }
+}
+
+// ── State ──────────────────────────────────────────────────────
+let currentFrom='', currentTo='', currentRanking=[];
+
+// ── DOM refs ───────────────────────────────────────────────────
+const loadingState    = document.getElementById('loadingState');
+const errorState      = document.getElementById('errorState');
+const mainContent     = document.getElementById('mainContent');
+const podiumContainer = document.getElementById('podiumContainer');
+const tableBody       = document.getElementById('rankingTableBody');
+const emptyRanking    = document.getElementById('emptyRanking');
+const periodLabel     = document.getElementById('periodLabel');
+const sidePanel       = document.getElementById('sidePanel');
+const overlay         = document.getElementById('overlay');
+
+// ── Load ranking ───────────────────────────────────────────────
+async function loadRanking(from, to) {
+  loadingState.classList.remove('hidden');
+  errorState.classList.add('hidden');
+  mainContent.classList.add('hidden');
+
+  let url = `/api?action=sales_ranking`;
+  if (from) url += `&date_from=${from}`;
+  if (to)   url += `&date_to=${to}`;
+
+  try {
+    const r = await fetch(url);
+    const data = await r.json();
+    if (data.error) throw new Error(data.error);
+    renderRanking(data);
+  } catch(e) {
+    loadingState.classList.add('hidden');
+    errorState.classList.remove('hidden');
+    document.getElementById('errorMsg').textContent = e.message;
+  }
+}
+
+function renderRanking(data) {
+  loadingState.classList.add('hidden');
+  mainContent.classList.remove('hidden');
+  currentRanking = data.ranking || [];
+
+  // KPIs
+  const total = data.total_global || 0;
+  const count = data.order_count  || 0;
+  document.getElementById('kpiTotal').textContent = fmt(total);
+  // Nota: kpiOrders y kpiAvg fueron eliminados del HTML (ocultados por solicitud).
+  // Se mantienen las variables 'count' para lógica interna (promedio, etc.).
+
+  // KPIs medios de pago (suma de todos los cajeros)
+  let totalEfectivo = 0, totalYape = 0, totalTarjeta = 0;
+  (data.ranking || []).forEach(s => {
+    totalEfectivo += s.pay_efectivo || 0;
+    totalYape     += s.pay_yape    || 0;
+    totalTarjeta  += s.pay_tarjeta || 0;
+  });
+  document.getElementById('kpiEfectivo').textContent = fmt(totalEfectivo);
+  document.getElementById('kpiYape').textContent     = fmt(totalYape);
+  document.getElementById('kpiTarjeta').textContent  = fmt(totalTarjeta);
+
+  // Podio
+  renderPodium(currentRanking);
+
+  // Tabla
+  tableBody.innerHTML = '';
+  if (!currentRanking.length) {
+    emptyRanking.classList.remove('hidden');
+    return;
+  }
+  emptyRanking.classList.add('hidden');
+
+  const barColors = ['#f59e0b','#94a3b8','#cd7c4f'];
+  currentRanking.forEach((s, idx) => {
+    const tr = document.createElement('tr');
+    tr.className = 'cajero-row border-b border-[var(--color-borde)] fade-up';
+    tr.style.animationDelay = `${0.04 + idx*0.04}s`;
+
+    const medalHtml = idx < 3
+      ? `<span class="medal medal-${idx+1}">${idx+1}</span>`
+      : `<span class="medal medal-n text-[11px]">${idx+1}</span>`;
+
+    const barColor = barColors[idx] || '#3b82f6';
+
+    // Avatar cell: foto real o silueta inline
+    const aSize = 36;
+    let avatarCell;
+    if (s.photo) {
+      avatarCell = `<img src="data:image/png;base64,${s.photo}" alt="${s.name}"
+        class="rounded-full object-cover flex-shrink-0 border-2 border-[var(--color-borde)]"
+        style="width:${aSize}px;height:${aSize}px;"/>`;
+    } else {
+      const bg = avatarColor(idx);
+      const svgColor = SILHOUETTE_SVG.replace(/fill="#94a3b8"/g,'fill="rgba(255,255,255,0.75)"');
+      avatarCell = `<div class="rounded-full flex items-center justify-center flex-shrink-0 border-2 border-[var(--color-borde)] overflow-hidden"
+        style="width:${aSize}px;height:${aSize}px;background:${bg};">${svgColor}</div>`;
+    }
+
+    tr.innerHTML = `
+      <td class="px-5 py-3.5">${medalHtml}</td>
+      <td class="px-5 py-3.5">
+        <div class="flex items-center gap-3">
+          ${avatarCell}
+          <div>
+            <p class="font-bold text-[var(--color-texto)] text-sm leading-tight">${s.name}</p>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400 font-medium">Últ. venta: ${s.last_sale ? fmtDate(s.last_sale) : '—'}</p>
+          </div>
+        </div>
+      </td>
+      <td class="px-5 py-3.5 text-right font-semibold text-gray-700 dark:text-gray-300">${fmtN(s.orders)}</td>
+      <td class="px-5 py-3.5 text-right font-extrabold text-[var(--color-texto)]">${fmt(s.total)}</td>
+      <td class="px-5 py-3.5 text-right font-semibold text-gray-600 dark:text-gray-400 hidden md:table-cell">${fmt(s.average)}</td>
+      <td class="px-5 py-3.5 hidden sm:table-cell">
+        <div class="flex items-center gap-2">
+          <div class="progress-bar flex-1"><div class="progress-fill" style="width:0%;background:${barColor}" data-pct="${s.pct}"></div></div>
+          <span class="text-[11px] font-bold text-gray-500 dark:text-gray-400 w-10 text-right">${s.pct}%</span>
+        </div>
+      </td>
+    `;
+
+    tr.addEventListener('click', () => openPanel(s, idx));
+    tableBody.appendChild(tr);
+  });
+
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.querySelectorAll('.progress-fill').forEach(el => { el.style.width = el.dataset.pct + '%'; });
+  }));
+
+  lucide.createIcons();
+}
+
+// ── Podio ──────────────────────────────────────────────────────
+function renderPodium(ranking) {
+  podiumContainer.innerHTML = '';
+  if (!ranking.length) return;
+
+  const top3 = ranking.slice(0,3);
+  const order   = top3.length === 1 ? [top3[0]]
+                : top3.length === 2 ? [top3[1], top3[0]]
+                : [top3[1], top3[0], top3[2]];
+  const heights = top3.length === 1 ? [140]
+                : top3.length === 2 ? [90, 140]
+                : [95, 140, 75];
+  const classes = ['silver','gold','bronze'];
+  const medals  = ['🥈','🥇','🥉'];
+  const realRanks = top3.length === 1 ? [0]
+                  : top3.length === 2 ? [1,0]
+                  : [1,0,2];
+
+  order.forEach((s, vi) => {
+    const realIdx = ranking.indexOf(s);
+    const h       = heights[vi];
+    const cls     = classes[vi] || 'bronze';
+    const medal   = medals[vi]  || '🥉';
+
+    const col = document.createElement('div');
+    col.className = 'podium-col scale-in flex-1 cursor-pointer';
+    col.style.cssText = `animation-delay:${0.1+vi*0.1}s;max-width:180px;`;
+
+    // Avatar podio (grande, 56px)
+    let avatarHtml;
+    if (s.photo) {
+      avatarHtml = `<img src="data:image/png;base64,${s.photo}" alt="${s.name}"
+        style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,.5);box-shadow:0 4px 14px rgba(0,0,0,.2);margin-bottom:.5rem;" />`;
+    } else {
+      const bg = avatarColor(realIdx);
+      const svgColor = SILHOUETTE_SVG.replace(/fill="#94a3b8"/g,'fill="rgba(255,255,255,0.75)"');
+      avatarHtml = `<div style="width:56px;height:56px;border-radius:50%;overflow:hidden;background:${bg};border:3px solid rgba(255,255,255,.5);box-shadow:0 4px 14px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;margin-bottom:.5rem;">${svgColor}</div>`;
+    }
+
+    col.innerHTML = `
+      ${avatarHtml}
+      <p class="text-[11px] font-extrabold text-[var(--color-texto)] text-center leading-tight mb-0.5 px-1 truncate w-full">${s.name}</p>
+      <p class="text-[10px] text-gray-500 dark:text-gray-400 text-center font-medium mb-2">${fmt(s.total)}</p>
+      <div class="podium-block ${cls} w-full" style="height:${h}px;">${medal}</div>
+    `;
+
+    col.addEventListener('click', () => openPanel(s, realIdx));
+    podiumContainer.appendChild(col);
+  });
+}
+
+// ── Side Panel ─────────────────────────────────────────────────
+function openPanel(seller, idx) {
+  // Avatar panel
+  const wrap = document.getElementById('panelAvatarWrap');
+  setAvatarWrap(wrap, seller.photo, seller.name, idx, '44px');
+
+  document.getElementById('panelName').textContent     = seller.name;
+  document.getElementById('panelSub').textContent      = `#${seller.rank} en el ranking`;
+  document.getElementById('panelKpiTotal').textContent  = fmt(seller.total);
+  document.getElementById('panelKpiOrders').textContent = fmtN(seller.orders);
+  document.getElementById('panelKpiAvg').textContent    = fmt(seller.average);
+
+  document.getElementById('panelLoading').classList.remove('hidden');
+  document.getElementById('panelOrders').classList.add('hidden');
+  document.getElementById('panelEmpty').classList.add('hidden');
+
+  sidePanel.classList.add('open');
+  overlay.classList.add('open');
+  document.body.style.overflow = 'hidden';
+
+  // Construir URL usando employee_id (identificador real del cajero en POS Odoo)
+  // Si no hay employee_id, usar user_id como fallback
+  let url;
+  if (seller.employee_id) {
+    url = `/api?action=sales_detail&employee_id=${seller.employee_id}`;
+  } else if (seller.user_id !== null && seller.user_id !== undefined) {
+    url = `/api?action=sales_detail&user_id=${seller.user_id}`;
+  } else {
+    url = `/api?action=sales_detail&user_id=__none__`;
+  }
+  if (currentFrom) url += `&date_from=${currentFrom}`;
+  if (currentTo)   url += `&date_to=${currentTo}`;
+
+  fetch(url).then(r => r.json()).then(data => {
+    document.getElementById('panelLoading').classList.add('hidden');
+    if (data.error) {
+      document.getElementById('panelEmpty').classList.remove('hidden');
+      document.getElementById('panelEmpty').querySelector('p').textContent = 'Error: ' + data.error;
+      return;
+    }
+    const orders = data.orders || [];
+    if (!orders.length) {
+      document.getElementById('panelEmpty').classList.remove('hidden');
+      return;
+    }
+    const container = document.getElementById('panelOrders');
+    container.innerHTML = '';
+    orders.forEach((o, i) => {
+      // Determinar método de pago para colorear el monto
+      const method = (o.payment_method_name || '').toLowerCase();
+      let amtColor, payIcon, bgColor;
+      if (method.includes('yape') || method.includes('plin')) {
+        amtColor = 'text-purple-700 dark:text-purple-300';
+        bgColor  = 'bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800/40';
+        payIcon  = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="inline"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>';
+      } else if (method.includes('tarjeta') || method.includes('visa') || method.includes('master') || method.includes('card')) {
+        amtColor = 'text-blue-700 dark:text-blue-300';
+        bgColor  = 'bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800/40';
+        payIcon  = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="inline"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>';
+      } else {
+        amtColor = 'text-green-700 dark:text-green-300';
+        bgColor  = 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800/40';
+        payIcon  = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="inline"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>';
+      }
+
+      // Nombre del pedido POS (ej: "Pedido 00123") + fecha
+      const orderName = o.name || `Pedido #${o.id}`;
+      const maxLen    = 30;
+      const display   = orderName.length > maxLen ? orderName.slice(0, maxLen) + '…' : orderName;
+      const methodLabel = o.payment_method_name || 'Efectivo';
+
+      const div = document.createElement('div');
+      div.className = `slide-r ${bgColor} rounded-xl p-3 flex items-center justify-between gap-3`;
+      div.style.animationDelay = `${i * 0.025}s`;
+      div.innerHTML = `
+        <div class="flex-1 min-w-0">
+          <p class="text-xs font-bold text-[var(--color-texto)] leading-snug truncate">${display}</p>
+          <p class="text-[11px] text-gray-500 dark:text-gray-400 font-medium mt-0.5">
+            ${fmtDate(o.date_order)}
+            <span class="ml-1 opacity-70">${payIcon} ${methodLabel}</span>
+          </p>
+        </div>
+        <span class="text-sm font-extrabold flex-shrink-0 ${amtColor}">${fmt(o.amount_total)}</span>
+      `;
+      container.appendChild(div);
+    });
+    container.classList.remove('hidden');
+  }).catch(err => {
+    document.getElementById('panelLoading').classList.add('hidden');
+    document.getElementById('panelEmpty').classList.remove('hidden');
+  });
+}
+
+function closePanel() {
+  sidePanel.classList.remove('open');
+  overlay.classList.remove('open');
+  document.body.style.overflow = '';
+}
+document.getElementById('btnClosePanel').addEventListener('click', closePanel);
+overlay.addEventListener('click', closePanel);
+
+// ── Period pills ───────────────────────────────────────────────
+document.getElementById('periodPills').addEventListener('click', e => {
+  const pill = e.target.closest('[data-period]');
+  if (!pill) return;
+  document.querySelectorAll('#periodPills .pill').forEach(p => p.classList.remove('active'));
+  pill.classList.add('active');
+  const period = pill.dataset.period;
+  if (period === 'custom') {
+    document.getElementById('customRange').classList.remove('hidden');
+    return;
+  }
+  document.getElementById('customRange').classList.add('hidden');
+  const range = getRangeFor(period);
+  periodLabel.textContent = range.label;
+  currentFrom = range.from; currentTo = range.to;
+  loadRanking(range.from, range.to);
+});
+
+document.getElementById('btnApply').addEventListener('click', () => {
+  const from = document.getElementById('dateFrom').value;
+  const to   = document.getElementById('dateTo').value;
+  if (!from || !to) return;
+  currentFrom = from; currentTo = to;
+  periodLabel.textContent = `${from} → ${to}`;
+  loadRanking(from, to);
+});
+
+document.getElementById('btnRefresh').addEventListener('click', () => loadRanking(currentFrom, currentTo));
+
+// ── Export Modal & PDF Print ──────────────────────────────────
+function openExportModal() {
+  document.getElementById('exportPeriodLabel').textContent = periodLabel.textContent;
+  const select = document.getElementById('exportSellerSelect');
+  select.innerHTML = '<option value="all">Todo el equipo (Consolidado)</option>';
+
+  currentRanking.forEach(s => {
+    const opt = document.createElement('option');
+    // Preferir employee_id (más confiable en POS Odoo)
+    if (s.employee_id) {
+      opt.value = 'emp_' + s.employee_id;
+    } else if (s.user_id !== null && s.user_id !== undefined) {
+      opt.value = 'usr_' + s.user_id;
+    } else {
+      return; // sin identificador, omitir
+    }
+    opt.textContent = s.name;
+    select.appendChild(opt);
+  });
+
+  document.getElementById('exportModal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeExportModal() {
+  document.getElementById('exportModal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+document.getElementById('btnGeneratePDF').addEventListener('click', async () => {
+  const btn = document.getElementById('btnGeneratePDF');
+  btn.disabled = true;
+  const oldText = btn.innerHTML;
+  btn.innerHTML = '<div class="spinner w-4 h-4 border-2 border-white border-t-transparent mr-2"></div> Generando...';
+  
+  const sellerId   = document.getElementById('exportSellerSelect').value;
+  const sellerName = document.getElementById('exportSellerSelect').options[document.getElementById('exportSellerSelect').selectedIndex].text;
+
+  let url;
+  if (sellerId === 'all') {
+    url = `/api?action=sales_export_data&user_id=all`;
+  } else if (sellerId.startsWith('emp_')) {
+    url = `/api?action=sales_export_data&employee_id=${sellerId.slice(4)}`;
+  } else {
+    // usr_ fallback
+    url = `/api?action=sales_export_data&user_id=${sellerId.slice(4)}`;
+  }
+  if (currentFrom) url += `&date_from=${currentFrom}`;
+  if (currentTo)   url += `&date_to=${currentTo}`;
+  
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    // ── Helpers para construir secciones de la tabla ────────────
+    function buildPaymentSection(title, color, sellers) {
+      if (!sellers || sellers.length === 0) return '';
+      let html = `
+        <tr>
+          <td colspan="3" style="padding:14px 12px 6px; font-size:14px; font-weight:900; color:${color}; border-top:3px solid ${color}; background:#f8fafc; letter-spacing:.01em;">
+            ${title}
+          </td>
+        </tr>`;
+      sellers.forEach(seller => {
+        // Sub-cabecera de empleado (solo en consolidado con >1 empleado)
+        if (sellers.length > 1 || seller.employee_name !== (data.seller_name || sellerName)) {
+          html += `
+          <tr style="background:#f1f5f9;">
+            <td colspan="3" style="padding:7px 16px; font-size:11px; font-weight:700; color:#475569; border-top:1px solid #cbd5e1; border-bottom:1px solid #e2e8f0;">
+              &#128100; ${seller.employee_name}
+            </td>
+          </tr>`;
+        }
+        seller.products.forEach((p, idx) => {
+          const bg = idx % 2 === 0 ? '#ffffff' : '#f9fafb';
+          html += `
+            <tr style="background:${bg}; border-bottom:1px solid #e2e8f0;">
+              <td style="padding:7px 10px 7px 24px; font-size:12px; color:#334155;">${p.name}</td>
+              <td style="padding:7px 10px; text-align:right; font-size:12px; font-weight:600; color:#0f172a;">${p.qty}</td>
+              <td style="padding:7px 10px; text-align:right; font-size:12px; font-weight:700; color:#0f172a;">${fmt(p.total)}</td>
+            </tr>`;
+        });
+        // Subtotal por empleado solo si hay más de uno en la sección
+        if (sellers.length > 1) {
+          html += `
+          <tr style="background:#f8fafc; border-top:1px dashed #94a3b8;">
+            <td colspan="2" style="padding:6px 10px; text-align:right; font-size:11px; font-weight:700; color:#64748b;">Subtotal ${seller.employee_name}</td>
+            <td style="padding:6px 10px; text-align:right; font-size:12px; font-weight:800; color:${color};">${fmt(seller.subtotal)}</td>
+          </tr>`;
+        }
+      });
+      return html;
+    }
+
+    const byPay    = data.by_payment  || {};
+    const totals   = data.totals      || {};
+    const efectivo = byPay.efectivo   || [];
+    const yape     = byPay.yape       || [];
+    const tarjeta  = byPay.tarjeta    || [];
+
+    const tEfectivo = totals.efectivo  || 0;
+    const tYape     = totals.yape      || 0;
+    const tTarjeta  = totals.tarjeta   || 0;
+    const tGrand    = totals.grand_total || (tEfectivo + tYape + tTarjeta) || data.total_amount;
+
+    const sectionRows =
+      buildPaymentSection('&#128176; EFECTIVO',   '#15803d', efectivo) +
+      buildPaymentSection('&#128241; YAPE / PLIN','#7e22ce', yape)     +
+      buildPaymentSection('&#128179; TARJETA',    '#1d4ed8', tarjeta);
+
+    // Resumen final — aparece UNA SOLA VEZ al final (fuera del tfoot para no repetirse en cada página)
+    const summaryRows = `
+      <tr><td colspan="3" style="height:16px; border-top:3px solid #334155;"></td></tr>
+      <tr style="background:#f1f5f9;">
+        <td style="padding:9px 14px; font-size:12px; font-weight:700; color:#15803d;">&#128176; Efectivo</td>
+        <td colspan="2" style="padding:9px 14px; text-align:right; font-size:13px; font-weight:800; color:#15803d;">${fmt(tEfectivo)}</td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td style="padding:9px 14px; font-size:12px; font-weight:700; color:#7e22ce;">&#128241; Yape / Plin</td>
+        <td colspan="2" style="padding:9px 14px; text-align:right; font-size:13px; font-weight:800; color:#7e22ce;">${fmt(tYape)}</td>
+      </tr>
+      <tr style="background:#f1f5f9;">
+        <td style="padding:9px 14px; font-size:12px; font-weight:700; color:#1d4ed8;">&#128179; Tarjeta</td>
+        <td colspan="2" style="padding:9px 14px; text-align:right; font-size:13px; font-weight:800; color:#1d4ed8;">${fmt(tTarjeta)}</td>
+      </tr>
+      <tr style="background:#0f172a;">
+        <td style="padding:14px; font-size:14px; font-weight:900; color:#fff; text-transform:uppercase;">TOTAL GENERAL</td>
+        <td colspan="2" style="padding:14px; text-align:right; font-size:18px; font-weight:900; color:#fbbf24;">${fmt(tGrand)}</td>
+      </tr>`;
+
+    const area = document.getElementById('printArea');
+    area.innerHTML = `
+      <div style="font-family: sans-serif; color: black; max-width: 800px; margin: 0 auto; line-height: 1.4; padding: 20px;">
+        <div style="text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 15px; margin-bottom: 20px;">
+          <h1 style="font-size: 24px; font-weight: 900; margin: 0; text-transform: uppercase; color: #0f172a;">Tecnigass &ndash; Reporte de Ventas POS</h1>
+          <p style="font-size: 12px; margin: 5px 0 0 0; color: #475569;">Generado el ${new Date().toLocaleString('es-PE')}</p>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:20px; font-size:13px; background:#f8fafc; padding:12px 15px; border-radius:8px; border:1px solid #e2e8f0;">
+          <div>
+            <p style="margin:0 0 4px 0; color:#475569;"><strong>Per&iacute;odo:</strong> ${periodLabel.textContent}</p>
+            <p style="margin:0; color:#475569;"><strong>Evaluaci&oacute;n:</strong> ${data.seller_name || sellerName}</p>
+          </div>
+          <div style="text-align:right;">
+            <p style="margin:0 0 4px 0; color:#475569;"><strong>&Oacute;rdenes:</strong> ${data.total_orders}</p>
+          </div>
+        </div>
+        <table style="width:100%; border-collapse:collapse; border:1px solid #cbd5e1; font-size:12px;">
+          <thead>
+            <tr style="background:#1e3a8a;">
+              <th style="padding:10px; text-align:left; color:#fff; font-size:11px; text-transform:uppercase;">Producto</th>
+              <th style="padding:10px; text-align:right; color:#fff; font-size:11px; text-transform:uppercase;">Cant.</th>
+              <th style="padding:10px; text-align:right; color:#fff; font-size:11px; text-transform:uppercase;">Subtotal M.N.</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sectionRows || '<tr><td colspan="3" style="text-align:center;padding:20px;color:#64748b;">Sin productos vendidos</td></tr>'}
+            ${summaryRows}
+          </tbody>
+        </table>
+        <div style="text-align:center; margin-top:40px; font-size:11px; color:#64748b;">
+          &mdash; Reporte Confidencial de Control Interno &mdash;<br>
+          Generado autom&aacute;ticamente por el Sistema Tecnigass
+        </div>
+      </div>
+    `;
+    const oldTitle = document.title;
+    let dateStr = "";
+    if (currentFrom && currentFrom === currentTo) {
+      let parts = currentFrom.split('-');
+      dateStr = parts[2] + '/' + parts[1] + '/' + parts[0].substring(2);
+    } else if (currentFrom && currentTo) {
+      let f = currentFrom.split('-');
+      let t = currentTo.split('-');
+      dateStr = f[2] + '/' + f[1] + '/' + f[0].substring(2) + ' al ' + t[2] + '/' + t[1] + '/' + t[0].substring(2);
+    } else {
+      dateStr = "historial";
+    }
+
+    let nameStr = "general";
+    if (sellerId !== 'all') {
+      nameStr = sellerName.trim().split(' ').slice(0, 2).join(' ').toLowerCase();
+    }
+    
+    document.title = `tecnigas - ${dateStr} - ${nameStr}`;
+    
+    setTimeout(() => {
+      window.print();
+      document.title = oldTitle;
+      btn.disabled = false;
+      btn.innerHTML = oldText;
+      lucide.createIcons();
+    }, 500);
+
+  } catch(e) {
+    alert("Hubo un error al generar el reporte: " + e.message);
+    btn.disabled = false;
+    btn.innerHTML = oldText;
+    lucide.createIcons();
+  }
+});
+
+// ── Exportar Ranking PNG (A4 horizontal) ───────────────────────
+async function exportRankingPNG() {
+  if (!currentRanking || !currentRanking.length) {
+    alert('No hay datos de ranking para exportar.'); return;
+  }
+  const btn = document.getElementById('btnExportPNG');
+  btn.disabled = true;
+  const oldHtml = btn.innerHTML;
+  btn.innerHTML = 'Generando…';
+
+  const periodTxt = document.getElementById('periodLabel').textContent || 'Período';
+  const bg = '#ffffff', surf = '#f8fafc', text = '#0f172a', muted = '#64748b', borde = '#e2e8f0';
+  const barColors = ['#f59e0b','#94a3b8','#cd7c4f'];
+
+  let gEfectivo = 0, gYape = 0, gTarjeta = 0;
+  currentRanking.forEach(s => {
+    gEfectivo += s.pay_efectivo || 0;
+    gYape     += s.pay_yape    || 0;
+    gTarjeta  += s.pay_tarjeta || 0;
+  });
+
+  let rows = '';
+  currentRanking.forEach((s, i) => {
+    const medal   = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1);
+    const rowBg   = i % 2 === 0 ? bg : surf;
+    const barColor = barColors[i] || '#3b82f6';
+    rows += `
+      <tr style="background:${rowBg};border-bottom:1px solid ${borde};">
+        <td style="padding:11px 14px;font-size:16px;text-align:center;width:44px;">${medal}</td>
+        <td style="padding:11px 16px;font-weight:700;color:${text};font-size:13px;">${s.name}</td>
+        <td style="padding:11px 14px;text-align:center;color:${muted};font-size:13px;font-weight:600;">${fmtN(s.orders)}</td>
+        <td style="padding:11px 14px;text-align:right;font-weight:800;color:${text};font-size:13px;">${fmt(s.total)}</td>
+        <td style="padding:11px 14px;text-align:right;font-weight:700;color:#15803d;font-size:13px;">${s.pay_efectivo > 0 ? fmt(s.pay_efectivo) : '—'}</td>
+        <td style="padding:11px 14px;text-align:right;font-weight:700;color:#7e22ce;font-size:13px;">${s.pay_yape    > 0 ? fmt(s.pay_yape)    : '—'}</td>
+        <td style="padding:11px 14px;text-align:right;font-weight:700;color:#1d4ed8;font-size:13px;">${s.pay_tarjeta > 0 ? fmt(s.pay_tarjeta) : '—'}</td>
+        <td style="padding:11px 16px;text-align:right;font-weight:800;font-size:13px;color:${barColor};">${s.pct}%</td>
+      </tr>`;
+  });
+
+  const totalGlobal = currentRanking.reduce((a, s) => a + (s.total || 0), 0);
+  rows += `
+    <tr style="background:#f1f5f9;border-top:2px solid #cbd5e1;">
+      <td colspan="3" style="padding:12px 16px;font-weight:800;color:${text};font-size:13px;text-align:right;">TOTAL</td>
+      <td style="padding:12px 14px;text-align:right;font-weight:900;color:${text};font-size:14px;">${fmt(totalGlobal)}</td>
+      <td style="padding:12px 14px;text-align:right;font-weight:800;color:#15803d;font-size:13px;">${gEfectivo > 0 ? fmt(gEfectivo) : '—'}</td>
+      <td style="padding:12px 14px;text-align:right;font-weight:800;color:#7e22ce;font-size:13px;">${gYape > 0 ? fmt(gYape) : '—'}</td>
+      <td style="padding:12px 14px;text-align:right;font-weight:800;color:#1d4ed8;font-size:13px;">${gTarjeta > 0 ? fmt(gTarjeta) : '—'}</td>
+      <td style="padding:12px 16px;"></td>
+    </tr>`;
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:1100px;font-family:Inter,system-ui,sans-serif;background:#fff;';
+  wrapper.innerHTML = `
+    <div style="background:linear-gradient(135deg,#1e3a8a,#2563eb,#3b82f6);padding:32px 40px 28px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+        <div>
+          <div style="color:rgba(255,255,255,.65);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;">Tecnigass · Ranking de Ventas POS</div>
+          <div style="color:#fff;font-size:26px;font-weight:900;letter-spacing:-.02em;">${periodTxt}</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="color:rgba(255,255,255,.6);font-size:11px;">Generado el ${new Date().toLocaleString('es-PE')}</div>
+          <div style="color:rgba(255,255,255,.6);font-size:11px;margin-top:3px;">${currentRanking.length} cajero(s)</div>
+        </div>
+      </div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;">
+      <thead>
+        <tr style="background:#f1f5f9;border-bottom:2px solid ${borde};">
+          <th style="padding:10px 14px;font-size:10px;font-weight:700;color:${muted};text-transform:uppercase;letter-spacing:.05em;text-align:center;width:44px;">#</th>
+          <th style="padding:10px 16px;font-size:10px;font-weight:700;color:${muted};text-transform:uppercase;letter-spacing:.05em;text-align:left;">Cajero</th>
+          <th style="padding:10px 14px;font-size:10px;font-weight:700;color:${muted};text-transform:uppercase;letter-spacing:.05em;text-align:center;">Órdenes</th>
+          <th style="padding:10px 14px;font-size:10px;font-weight:700;color:${muted};text-transform:uppercase;letter-spacing:.05em;text-align:right;">Total</th>
+          <th style="padding:10px 14px;font-size:10px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:.05em;text-align:right;">💵 Efectivo</th>
+          <th style="padding:10px 14px;font-size:10px;font-weight:700;color:#7e22ce;text-transform:uppercase;letter-spacing:.05em;text-align:right;">📱 Yape</th>
+          <th style="padding:10px 14px;font-size:10px;font-weight:700;color:#1d4ed8;text-transform:uppercase;letter-spacing:.05em;text-align:right;">💳 Tarjeta</th>
+          <th style="padding:10px 16px;font-size:10px;font-weight:700;color:${muted};text-transform:uppercase;letter-spacing:.05em;text-align:right;">Part.</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="padding:14px 40px;border-top:1px solid ${borde};text-align:center;font-size:10px;color:${muted};">— Reporte Confidencial · Sistema Dashboard Tecnigas —</div>
+  `;
+
+  document.body.appendChild(wrapper);
+  try {
+    const canvas = await html2canvas(wrapper, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+    const link = document.createElement('a');
+    link.download = 'ranking_' + periodTxt.replace(/[^\w\sáéíóúñ]/g, '-').trim().replace(/\s+/g, '_') + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  } catch(e) {
+    alert('Error al generar PNG: ' + e.message);
+  } finally {
+    document.body.removeChild(wrapper);
+    btn.disabled = false;
+    btn.innerHTML = oldHtml;
+    lucide.createIcons();
+  }
+}
+
+// ── Dark mode ──────────────────────────────────────────────────
+if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark');
+document.getElementById('btnDark').addEventListener('click', () => {
+  document.documentElement.classList.toggle('dark');
+  localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+});
+
+// ── Clock ──────────────────────────────────────────────────────
+function tick() { document.getElementById('currentTime').textContent = new Date().toLocaleTimeString('es-PE'); }
+tick(); setInterval(tick, 1000);
+
+// ── Init ───────────────────────────────────────────────────────
+(function() {
+  lucide.createIcons();
+  const range = getRangeFor('today');
+  currentFrom = range.from; currentTo = range.to;
+  periodLabel.textContent = range.label;
+  loadRanking(range.from, range.to);
+})();
+</script>
+</body>
+</html>
